@@ -20,7 +20,9 @@ export const driveService = {
 
   // Lấy danh sách files
   async getFiles(folderId?: string | null): Promise<FileItem[]> {
-    const url = folderId ? `/api/worlds/storage/drive?folderId=${folderId}` : "/api/worlds/storage/drive";
+    const url = folderId
+      ? `/api/worlds/storage/drive?folderId=${folderId}`
+      : "/api/worlds/storage/drive";
     const response = await fetch(url, {
       headers: { "Cache-Control": "no-cache" },
     });
@@ -39,14 +41,19 @@ export const driveService = {
 
   // Tìm kiếm files
   async searchFiles(query: string): Promise<FileItem[]> {
-    const response = await fetch(`/api/worlds/storage/drive?q=${encodeURIComponent(query)}`);
+    const response = await fetch(
+      `/api/worlds/storage/drive?q=${encodeURIComponent(query)}`
+    );
     if (!response.ok) throw new Error("Failed to search files");
     const data = await response.json();
     return sortFilesByType(data.files || []);
   },
 
   // Tạo thư mục
-  async createFolder(name: string, parentId?: string | null): Promise<{ id: string; error?: string }> {
+  async createFolder(
+    name: string,
+    parentId?: string | null
+  ): Promise<{ id: string; error?: string }> {
     const response = await fetch("/api/worlds/storage/drive/create-folder", {
       method: "POST",
       headers: {
@@ -59,18 +66,41 @@ export const driveService = {
   },
 
   // Upload file với progress callback
+  // Sử dụng resumable upload trực tiếp lên Google Drive - không giới hạn kích thước
   async uploadFile(
     file: File,
     parentId?: string | null,
     onProgress?: (progress: number) => void
   ): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const formData = new FormData();
-      formData.append("file", file);
-      if (parentId) formData.append("parentId", parentId);
+    // Bước 1: Lấy upload URL từ server
+    const urlResponse = await fetch(
+      "/api/worlds/storage/drive/get-upload-url",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileName: file.name,
+          mimeType: file.type || "application/octet-stream",
+          parentId,
+        }),
+      }
+    );
 
+    if (!urlResponse.ok) {
+      const error = await urlResponse.json();
+      throw new Error(error.error || "Không thể tạo URL upload");
+    }
+
+    const { uploadUrl } = await urlResponse.json();
+
+    // Bước 2: Upload file trực tiếp lên Google Drive với progress
+    return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", "/api/worlds/storage/drive/upload", true);
+      xhr.open("PUT", uploadUrl, true);
+      xhr.setRequestHeader(
+        "Content-Type",
+        file.type || "application/octet-stream"
+      );
 
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable && onProgress) {
@@ -80,27 +110,32 @@ export const driveService = {
       };
 
       xhr.onload = () => {
-        if (xhr.status === 200) resolve();
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
         else reject(new Error(`Upload failed with status ${xhr.status}`));
       };
 
       xhr.onerror = () => reject(new Error("Upload failed"));
-      xhr.send(formData);
+      xhr.send(file);
     });
   },
 
   // Xóa file
   async deleteFile(fileId: string): Promise<void> {
-    const response = await fetch(`/api/worlds/storage/drive/delete?fileId=${fileId}`, {
-      method: "DELETE",
-      headers: { "Cache-Control": "no-cache" },
-    });
+    const response = await fetch(
+      `/api/worlds/storage/drive/delete?fileId=${fileId}`,
+      {
+        method: "DELETE",
+        headers: { "Cache-Control": "no-cache" },
+      }
+    );
     if (!response.ok) throw new Error("Failed to delete file");
   },
 
   // Download file
   async getDownloadUrl(fileId: string): Promise<string> {
-    const response = await fetch(`/api/worlds/storage/drive/download?fileId=${fileId}`);
+    const response = await fetch(
+      `/api/worlds/storage/drive/download?fileId=${fileId}`
+    );
     if (!response.ok) throw new Error("Failed to get download url");
     const data = await response.json();
     return data.downloadUrl;
@@ -108,7 +143,9 @@ export const driveService = {
 
   // Reload cache
   async reloadCache(): Promise<void> {
-    const response = await fetch("/api/worlds/storage/drive/reload-cache", { method: "POST" });
+    const response = await fetch("/api/worlds/storage/drive/reload-cache", {
+      method: "POST",
+    });
     if (!response.ok) throw new Error("Failed to reload cache");
   },
 
@@ -122,7 +159,9 @@ export const driveService = {
 
   // Lấy danh sách files trong folder để download
   async getFolderFiles(folderId: string): Promise<FileItem[]> {
-    const response = await fetch(`/api/worlds/storage/drive/download-folder?folderId=${folderId}`);
+    const response = await fetch(
+      `/api/worlds/storage/drive/download-folder?folderId=${folderId}`
+    );
     if (!response.ok) throw new Error("Failed to get folder files");
     const data = await response.json();
     return data.files || [];
@@ -130,7 +169,9 @@ export const driveService = {
 
   // Download file content as blob
   async downloadFileBlob(fileId: string): Promise<Blob> {
-    const response = await fetch(`/api/worlds/storage/drive/download-folder?fileId=${fileId}`);
+    const response = await fetch(
+      `/api/worlds/storage/drive/download-folder?fileId=${fileId}`
+    );
     if (!response.ok) throw new Error("Failed to download file");
     return response.blob();
   },
@@ -157,7 +198,9 @@ export const driveService = {
     streamUrl?: string;
     error?: string;
   }> {
-    const response = await fetch(`/api/worlds/storage/drive/preview?fileId=${fileId}`);
+    const response = await fetch(
+      `/api/worlds/storage/drive/preview?fileId=${fileId}`
+    );
     if (!response.ok) {
       return {
         previewType: "unsupported",
